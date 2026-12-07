@@ -161,6 +161,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 .pinput{width:100%;background:rgba(255,255,255,.08);border-radius:20px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .pulse{width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,#ff7aa5,#ff4d8d);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:54px;line-height:1;touch-action:none;-webkit-touch-callout:none;box-shadow:0 0 0 0 rgba(255,77,141,.6);transition:transform .06s}
 .pulse small{font-size:15px;font-weight:900;margin-top:6px;color:#fff}
+.pulse.touchable{width:176px;height:176px;font-size:64px;cursor:pointer}
 .pulse.hit{transform:scale(1.15);box-shadow:0 0 0 18px rgba(255,77,141,0);transition:transform 0s,box-shadow .3s}
 .pguide{font-size:16px;font-weight:800;line-height:1.45}
 .pguide small{display:block;font-size:12.5px;font-weight:600;opacity:.75;margin-top:4px}
@@ -184,6 +185,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 .gauge .gb i.over{background:linear-gradient(90deg,#6fa8ff,#ffd23d)}
 .gauge .gb b{position:absolute;left:50%;top:0;bottom:0;width:3px;background:#fff}
 .holdwarn{color:#ffb0bd;font-weight:800;font-size:14px;min-height:20px}
+.pver{font-size:11px;opacity:.45;margin-top:6px}
 .boostmsg{position:fixed;left:50%;top:30%;transform:translateX(-50%);background:linear-gradient(135deg,#ffd23d,#ff8a00);color:#2a1500;font-size:30px;font-weight:900;padding:14px 26px;border-radius:18px;box-shadow:0 10px 40px rgba(255,170,0,.6);animation:ptag2 1.8s ease-out forwards;pointer-events:none;white-space:nowrap}
 @keyframes ptag2{0%{transform:translateX(-50%) scale(2);opacity:0}15%{transform:translateX(-50%) scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
 </style>
@@ -266,7 +268,7 @@ details.settings summary{font-weight:800;cursor:pointer}
   <div id="toast"></div>
 
   <nav id="bar">
-    <div class="status"><i></i><span id="statusText">대기실</span></div>
+    <div class="status"><i></i><span id="statusText">대기실</span><small style="opacity:.5;font-weight:600" id="hVer"></small></div>
     <button class="btn sm hidden" id="showRes">🏆 결과 다시 보기</button>
     <button class="btn sm" id="lobbyBtn">🏠 대기실</button>
     <button class="btn sm" id="qrBtn">📷 QR</button>
@@ -305,6 +307,7 @@ details.settings summary{font-weight:800;cursor:pointer}
       <button id="motionBtn" class="btn hidden">📱 흔들기 센서 켜기</button>
     </div>
     <button id="tapBtn" class="tap hidden">탭! 탭! 탭!</button>
+    <div class="pver" id="pVer"></div>
     <div class="pstats hidden" id="pStats">
       <div>현재 순위<b id="pRank">-</b></div>
       <div>남은 거리<b id="pRemain">-</b></div>
@@ -316,6 +319,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
+const APP_VER = '1207-7';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const FONT = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -503,7 +507,7 @@ if(typeof Peer==='undefined'){
    진행(호스트) 화면
    ════════════════════════════════════════════ */
 function hostMain(){
-  $('#hostApp').classList.remove('hidden');
+  $('#hostApp').classList.remove('hidden');$('#hVer').textContent='· 버전 '+APP_VER;
   const cv=$('#stage'), c=cv.getContext('2d');
   const DEF={title:'번개 트랙 레이스',dist:100,win:3,all:false,limit:90,boost:true,shake:1,v:2};
   let S; try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem('ibrun-set')||'{}'))}catch(e){S=Object.assign({},DEF)}
@@ -534,7 +538,7 @@ function hostMain(){
 
   // ── 네트워크 (PeerJS) ──
   let code=sessionStorage.getItem('ibrun-room')||genCode(), peer=null, idRetry=0;
-  const joinUrl=()=>location.href.split('#')[0].split('?')[0]+'?room='+code;
+  const joinUrl=()=>location.href.split('#')[0].split('?')[0]+'?room='+code+'&v='+APP_VER;
   function startPeer(){
     sessionStorage.setItem('ibrun-room',code);
     setNet('연결 준비 중…','');
@@ -1014,7 +1018,7 @@ function hostMain(){
    ════════════════════════════════════════════ */
 function playerMain(){
   $('#playerApp').classList.remove('hidden');
-  $('#pRoom').textContent=ROOM;
+  $('#pRoom').textContent=ROOM;$('#pVer').textContent='버전 '+APP_VER;
   let pid=localStorage.getItem('ibrun-pid');if(!pid){pid='p'+Math.random().toString(36).slice(2,11)+Date.now().toString(36);localStorage.setItem('ibrun-pid',pid)}
   const nick=$('#nick');nick.value=localStorage.getItem('ibrun-nick')||'';
   const isPhone=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent))||matchMedia('(pointer:coarse)').matches;
@@ -1187,13 +1191,16 @@ function playerMain(){
     $('#pIcon').textContent='👆';$('#pGuide').innerHTML=`분홍 원이나 아래 버튼을 빠르게 톡톡!<small>${why}</small>`;
   }
   // 터치: 손가락을 댈 때마다 1회 (꾹 누름은 1회). 여러 손가락 동시 연타는 간격 제한으로 막음
+  // touchstart(모든 휴대폰 브라우저·앱 내 브라우저) + pointerdown(마우스·펜) 함께 받고 중복은 거름
   const TAP_GAP=80;
-  function onTap(e){e.preventDefault();if(!joined)return;const now=performance.now();if(now-lastStepAt<TAP_GAP)return;doStep()}
-  $('#tapBtn').addEventListener('pointerdown',onTap);
-  if(isPhone){
-    const pu=$('#pulse');pu.addEventListener('pointerdown',onTap);pu.addEventListener('contextmenu',e=>e.preventDefault());
-    $('#pTouch').classList.remove('hidden');
+  function tapStep(){if(!joined)return;const now=performance.now();if(now-lastStepAt<TAP_GAP)return;doStep()}
+  function bindTap(el){
+    el.addEventListener('touchstart',e=>{e.preventDefault();for(let i=0;i<e.changedTouches.length;i++)tapStep()},{passive:false});
+    el.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&'ontouchstart' in window)return;e.preventDefault();tapStep()});
+    el.addEventListener('contextmenu',e=>e.preventDefault());
   }
+  bindTap($('#tapBtn'));
+  if(isPhone){bindTap($('#pulse'));$('#pTouch').classList.remove('hidden');$('#pulse').classList.add('touchable')}
 
   function doStep(){
     const now=performance.now();lastStepAt=now;
