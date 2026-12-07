@@ -1,0 +1,8 @@
+{
+  "name": "run-race",
+  "private": true,
+  "description": "번개 트랙 레이스 - 강사 비밀번호 서버 기능(api/pw.js)용 의존성",
+  "dependencies": {
+    "@vercel/blob": "^2.9.0"
+  }
+}

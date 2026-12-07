@@ -400,7 +400,7 @@ body .pulse.touchable #pIcon:empty{display:none}
       <div class="lab">새 비밀번호 한 번 더</div><input type="password" id="pwNew2">
       <div class="err" id="pwErr"></div>
       <div class="row"><button type="button" class="btn" id="pwCancel">취소</button><button type="submit" class="btn primary">바꾸기</button></div>
-      <div class="hint">· 바꾼 비밀번호는 <b>이 컴퓨터의 이 브라우저</b>에만 저장됨<br>· 다른 컴퓨터에서는 처음 비밀번호(1234)로 열림<br>· 잊어버리면 브라우저의 사이트 데이터를 지우면 1234로 돌아감</div>
+      <div class="hint" id="pwHint">· 바꾼 비밀번호는 <b>이 컴퓨터의 이 브라우저</b>에만 저장됨<br>· 다른 컴퓨터에서는 처음 비밀번호(1234)로 열림<br>· 잊어버리면 브라우저의 사이트 데이터를 지우면 1234로 돌아감</div>
     </form>
   </div>
 </div>
@@ -446,7 +446,7 @@ body .pulse.touchable #pIcon:empty{display:none}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-16';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-17';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const TH = {"sky": ["#6cc2f5", "#d2ecfc"], "rail": "#18181b", "crowd": "#2a2a2e", "rowA": "#36363b", "rowB": "#303035", "adBg": "#18181b", "ads": [["#c6f432", "#18181b"], ["#18181b", "#c6f432"], ["#fafafa", "#18181b"], ["#18181b", "#fafafa"]], "track": ["#b9503a", "#d4644a"], "grass": ["#43a84f", "#338a3e"], "tagBg": "rgba(24,24,27,.92)", "tagText": "#fafafa", "panel": "rgba(24,24,27,.9)", "barLine": "rgba(255,255,255,.3)", "barText": "#fafafa", "titleFill": "#fafafa", "titleStroke": "rgba(24,24,27,.85)", "subText": "#c6f432", "banner": "#18181b", "bannerTop": "#c6f432", "bannerText": "#c6f432", "meShadow": "rgba(255,255,255,.07)", "pole": "#3a3a40"};   // 캔버스 색 (차콜 & 라임)
@@ -635,42 +635,70 @@ const FX = (()=>{
   };
 })();
 
-/* ───────── 강사 화면 비밀번호 (서버 없이 화면에서만 확인하는 간단 잠금) ───────── */
+/* ───────── 강사 화면 비밀번호 ─────────
+   · Vercel 주소: 서버(/api/pw)가 확인·저장 → 바꾸면 모든 컴퓨터에 적용
+   · 서버가 없는 곳(GitHub Pages·내 컴퓨터 시험): 이 브라우저에만 저장하는 간단 잠금으로 동작 */
 const PW_DEFAULT_HASH='79cae5aeee4e9ec9dc8b8e9a95bd7c78a555815b0706e2201d10ec539d85079a'; // 처음 비밀번호 1234
+const PW_API=(location.protocol==='https:'&&!/github\.io$/.test(location.hostname))?'api/pw':null;
 async function pwHash(s){
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ibrun26:'+s));
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
-const pwCurrent=()=>localStorage.getItem('ibrun-pw')||PW_DEFAULT_HASH;
+const pwLocal=()=>localStorage.getItem('ibrun-pw')||PW_DEFAULT_HASH;
+// 서버에 물어봄. 서버 기능이 없거나 연결이 안 되면 null
+async function pwServer(body){
+  if(!PW_API)return null;
+  try{
+    const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch(PW_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctl.signal,cache:'no-store'});
+    clearTimeout(tm);
+    if(r.status===404||r.status===405)return null;
+    const j=await r.json();return (j&&typeof j.ok==='boolean'&&j.err!=='server')?j:null;
+  }catch(e){return null}
+}
 function hostGate(){
   // 같은 탭에서 한 번 열면 새로고침해도 다시 묻지 않음 (브라우저를 닫으면 다시 물음)
-  if(sessionStorage.getItem('ibrun-ok')===pwCurrent()){hostMain();return}
-  const g=$('#lockGate'), inp=$('#lockPw'), err=$('#lockErr');
+  const okv=sessionStorage.getItem('ibrun-ok');
+  if(okv&&(okv==='srv'||okv===pwLocal())){hostMain();return}
+  const g=$('#lockGate'), inp=$('#lockPw'), err=$('#lockErr'), btn=$('#lockForm button');
   g.classList.remove('hidden');setTimeout(()=>inp.focus(),50);
   $('#lockForm').onsubmit=async e=>{
-    e.preventDefault();
-    if(await pwHash(inp.value)===pwCurrent()){
-      sessionStorage.setItem('ibrun-ok',pwCurrent());g.classList.add('hidden');hostMain();
-    }else{err.textContent='비밀번호가 맞지 않아요';inp.value='';inp.focus()}
+    e.preventDefault();if(btn.disabled)return;
+    btn.disabled=true;err.textContent='확인 중…';
+    const pw=inp.value, r=await pwServer({action:'check',pw});
+    let ok, mark;
+    if(r){ok=r.ok;mark='srv'}else{mark=pwLocal();ok=await pwHash(pw)===mark}
+    btn.disabled=false;
+    if(ok){sessionStorage.setItem('ibrun-ok',mark);err.textContent='';g.classList.add('hidden');hostMain()}
+    else{err.textContent='비밀번호가 맞지 않아요';inp.value='';inp.focus()}
   };
 }
 function setupPwChange(){
-  const box=$('#pwBox'), err=$('#pwErr');
+  const box=$('#pwBox'), err=$('#pwErr'), btn=$('#pwForm button[type=submit]');
+  if(PW_API)$('#pwHint').innerHTML='· 바꾼 비밀번호는 <b>모든 컴퓨터</b>에 바로 적용됨 (서버에 저장)<br>· 원문이 아니라 변환한 값만 저장됨<br>· 6자 이상을 권함';
   const close=()=>{box.classList.add('hidden');['#pwOld','#pwNew','#pwNew2'].forEach(s=>$(s).value='');err.textContent=''};
   $('#keyBtn').onclick=()=>{box.classList.remove('hidden');setTimeout(()=>$('#pwOld').focus(),50)};
   $('#pwCancel').onclick=close;
   box.onclick=e=>{if(e.target===box)close()};
+  const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2400)};
   $('#pwForm').onsubmit=async e=>{
-    e.preventDefault();
+    e.preventDefault();if(btn.disabled)return;
     const o=$('#pwOld').value, n=$('#pwNew').value, n2=$('#pwNew2').value;
-    if(await pwHash(o)!==pwCurrent()){err.textContent='지금 비밀번호가 맞지 않아요';return}
     if(n.length<4){err.textContent='새 비밀번호는 4자 이상으로 해 주세요';return}
     if(n!==n2){err.textContent='새 비밀번호 두 칸이 서로 달라요';return}
+    btn.disabled=true;err.textContent='저장 중…';
+    const r=await pwServer({action:'change',old:o,new:n});
+    btn.disabled=false;
+    if(r){
+      if(!r.ok){err.textContent=r.err==='old'?'지금 비밀번호가 맞지 않아요':'새 비밀번호는 4자 이상으로 해 주세요';return}
+      sessionStorage.setItem('ibrun-ok','srv');close();toast('비밀번호를 바꿨어요 (모든 컴퓨터에 적용)');return;
+    }
+    if(PW_API){err.textContent='서버에 저장하지 못했어요. 인터넷 연결을 확인해 주세요';return}
+    if(await pwHash(o)!==pwLocal()){err.textContent='지금 비밀번호가 맞지 않아요';return}
     const h=await pwHash(n);localStorage.setItem('ibrun-pw',h);sessionStorage.setItem('ibrun-ok',h);
-    close();const t=$('#toast');t.textContent='비밀번호를 바꿨어요 (이 컴퓨터에 저장)';t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200);
+    close();toast('비밀번호를 바꿨어요 (이 컴퓨터에 저장)');
   };
 }
-
 
 /* ───────── 시작: 주소에 room 이 있으면 참가자, 없으면 진행 화면 ───────── */
 const params = new URLSearchParams(location.search);
