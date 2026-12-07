@@ -253,6 +253,9 @@ body .gauge .gb{background:var(--soft)} body .gauge .gb i{background:var(--ink2)
 body .pstate.huge{color:var(--accent);text-shadow:none}
 body .boostmsg{background:var(--accent);color:var(--on-accent);box-shadow:none;border-radius:10px}
 body .pname span{opacity:1;color:var(--ink2)}
+html{color-scheme:dark}   /* 목록 펼침·숫자 화살표·체크박스 같은 기본 입력칸도 어두운 바탕 + 밝은 글자로 */
+body .setgrid select option{color:var(--ink);background:var(--panel)}
+body .setgrid input[type=checkbox],body .setgrid select,body .setgrid input{accent-color:var(--accent)}
 body .warn{background:var(--soft);border:1px solid var(--bd);color:var(--ink)}
 body #pIcon{font-size:26px;font-weight:900;letter-spacing:1px}
 body .pulse.touchable #pIcon:empty{display:none}
@@ -432,7 +435,7 @@ body .pulse.touchable #pIcon:empty{display:none}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-13';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-14';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const TH = {"sky": ["#6cc2f5", "#d2ecfc"], "rail": "#18181b", "crowd": "#2a2a2e", "rowA": "#36363b", "rowB": "#303035", "adBg": "#18181b", "ads": [["#c6f432", "#18181b"], ["#18181b", "#c6f432"], ["#fafafa", "#18181b"], ["#18181b", "#fafafa"]], "track": ["#b9503a", "#d4644a"], "grass": ["#43a84f", "#338a3e"], "tagBg": "rgba(24,24,27,.92)", "tagText": "#fafafa", "panel": "rgba(24,24,27,.9)", "barLine": "rgba(255,255,255,.3)", "barText": "#fafafa", "titleFill": "#fafafa", "titleStroke": "rgba(24,24,27,.85)", "subText": "#c6f432", "banner": "#18181b", "bannerTop": "#c6f432", "bannerText": "#c6f432", "meShadow": "rgba(255,255,255,.07)", "pole": "#3a3a40"};   // 캔버스 색 (차콜 & 라임)
