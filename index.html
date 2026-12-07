@@ -319,7 +319,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-7';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-8';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const FONT = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -1153,7 +1153,7 @@ function playerMain(){
   //  · 흔들림 세기가 기준을 넘으면 1회
   //  · 다음 1회는 ① 세기가 내려갔다 다시 넘거나 ② 반대 방향으로 기준을 넘을 때 (계속 흔들어도 왕복마다 인정)
   //  · 폰을 가만히 기울이거나 한 방향으로 계속 밀면 늘지 않음
-  const HI=[13,9.5,6.5];
+  const HI=[8.7,6.3,4.3];   // 이전 13/9.5/6.5의 3분의 2
   const GAP=115;   // 두 걸음 사이 최소 간격(ms) → 흔들기는 초당 최대 약 8~9회
   let armed=false, pv=null, gx=0,gy=0,gz=0, gInit=false, lvl=0;
   sens=clamp(parseInt(localStorage.getItem('ibrun-sens')??'1')||0,0,2);
