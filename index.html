@@ -260,6 +260,16 @@ body .warn{background:var(--soft);border:1px solid var(--bd);color:var(--ink)}
 body #pIcon{font-size:26px;font-weight:900;letter-spacing:1px}
 body .pulse.touchable #pIcon:empty{display:none}
 
+/* ───────── 흔들기 보너스 단추 ───────── */
+#bonusBtn{position:fixed;z-index:50;width:200px;padding:16px 10px 12px;border-radius:16px;border:4px solid var(--accent);background:#fafafa;color:#18181b;font-family:inherit;text-align:center;touch-action:none;-webkit-touch-callout:none;user-select:none;animation:bonusIn .25s cubic-bezier(.2,1.6,.4,1)}
+#bonusBtn b{display:block;font-size:26px;font-weight:900;letter-spacing:-.5px}
+#bonusBtn small{display:block;font-size:13px;font-weight:800;margin-top:2px}
+#bonusBtn i{display:block;height:6px;margin-top:10px;border-radius:3px;background:#18181b;transform-origin:left;animation:bonusTime var(--dur) linear forwards}
+#bonusBtn.miss{animation:bonusOut .3s ease-in forwards}
+@keyframes bonusIn{from{transform:scale(.3);opacity:0}}
+@keyframes bonusOut{to{transform:scale(.6);opacity:0}}
+@keyframes bonusTime{to{transform:scaleX(0)}}
+
 /* ───────── 강사 화면 비밀번호 ───────── */
 #lockGate{position:fixed;inset:0;display:grid;place-items:center;background:var(--pbg);padding:16px}
 .lockcard{width:min(360px,100%);background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:26px 24px;display:flex;flex-direction:column;gap:12px;text-align:center}
@@ -337,6 +347,7 @@ body .pulse.touchable #pIcon:empty{display:none}
         <label>당첨 인원</label><div class="inl"><input type="number" id="setWin" min="1" max="100"> 명 <label class="inl"><input type="checkbox" id="setAll"> 전원 순위(순번 정하기)</label></div>
         <label>제한 시간</label><select id="setLimit"><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option><option value="120">120초</option></select>
         <label>깜짝 부스터</label><label class="inl"><input type="checkbox" id="setBoost"> 뒤처진 선수에게 가끔 가속</label>
+        <label>흔들기 보너스</label><label class="inl"><input type="checkbox" id="setBonus"> 휴대폰을 5번 연속 흔들면 부스터 단추가 뜸 (한 판 2번까지)</label>
         <label>흔들기 보정</label><select id="setShake"><option value="0.7">×0.7 (휴대폰 느리게)</option><option value="0.85">×0.85</option><option value="1">×1.0 (보정 없음)</option><option value="1.2">×1.2</option><option value="1.4">×1.4</option><option value="1.6">×1.6</option></select>
       </div>
     </details>
@@ -435,7 +446,7 @@ body .pulse.touchable #pIcon:empty{display:none}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-14';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-15';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const TH = {"sky": ["#6cc2f5", "#d2ecfc"], "rail": "#18181b", "crowd": "#2a2a2e", "rowA": "#36363b", "rowB": "#303035", "adBg": "#18181b", "ads": [["#c6f432", "#18181b"], ["#18181b", "#c6f432"], ["#fafafa", "#18181b"], ["#18181b", "#fafafa"]], "track": ["#b9503a", "#d4644a"], "grass": ["#43a84f", "#338a3e"], "tagBg": "rgba(24,24,27,.92)", "tagText": "#fafafa", "panel": "rgba(24,24,27,.9)", "barLine": "rgba(255,255,255,.3)", "barText": "#fafafa", "titleFill": "#fafafa", "titleStroke": "rgba(24,24,27,.85)", "subText": "#c6f432", "banner": "#18181b", "bannerTop": "#c6f432", "bannerText": "#c6f432", "meShadow": "rgba(255,255,255,.07)", "pole": "#3a3a40"};   // 캔버스 색 (차콜 & 라임)
@@ -675,7 +686,7 @@ function hostMain(){
   $('#hostApp').classList.remove('hidden');$('#hVer').textContent='· 버전 '+APP_VER;
   setupPwChange();
   const cv=$('#stage'), c=cv.getContext('2d');
-  const DEF={title:'번개 트랙 레이스',dist:150,win:3,all:false,limit:90,boost:true,shake:1,v:3};
+  const DEF={title:'번개 트랙 레이스',dist:150,win:3,all:false,limit:90,boost:true,shake:1,bonus:true,v:3};
   let saved={}; try{saved=JSON.parse(localStorage.getItem('ibrun-set')||'{}')||{}}catch(e){saved={}}
   const sv=saved.v||0;                       // 저장된 설정의 판 번호 (DEF 와 합치기 전에 읽어야 함)
   let S=Object.assign({},DEF,saved);
@@ -695,11 +706,11 @@ function hostMain(){
   const L=()=>S.dist;
 
   // ── 설정 UI ──
-  const sTitle=$('#setTitle'),sDist=$('#setDist'),sWin=$('#setWin'),sAll=$('#setAll'),sLim=$('#setLimit'),sBoost=$('#setBoost'),sShake=$('#setShake');
-  sTitle.value=S.title;sDist.value=S.dist;sWin.value=S.win;sAll.checked=S.all;sLim.value=S.limit;sBoost.checked=S.boost;sShake.value=S.shake;
+  const sTitle=$('#setTitle'),sDist=$('#setDist'),sWin=$('#setWin'),sAll=$('#setAll'),sLim=$('#setLimit'),sBoost=$('#setBoost'),sShake=$('#setShake'),sBonus=$('#setBonus');
+  sTitle.value=S.title;sDist.value=S.dist;sWin.value=S.win;sAll.checked=S.all;sLim.value=S.limit;sBoost.checked=S.boost;sShake.value=S.shake;sBonus.checked=S.bonus;
   function readS(){
     S.title=sTitle.value.trim()||DEF.title;S.dist=+sDist.value;S.win=clamp(parseInt(sWin.value)||1,1,100);
-    S.all=sAll.checked;S.limit=+sLim.value;S.boost=sBoost.checked;S.shake=+sShake.value;sWin.disabled=S.all;saveS();
+    S.all=sAll.checked;S.limit=+sLim.value;S.boost=sBoost.checked;S.shake=+sShake.value;S.bonus=sBonus.checked;sWin.disabled=S.all;saveS();
     broadcast(p=>({t:'title',title:S.title}));
   }
   [sTitle,sDist,sWin,sAll,sLim,sBoost,sShake].forEach(el=>el.addEventListener('change',readS));
@@ -773,6 +784,7 @@ function hostMain(){
     }
     const p=players.get(conn.pid); if(!p)return;
     if(d.t==='step'){onSteps(p,clamp(d.n|0,0,20))}
+    else if(d.t==='bonus'){onBonus(p)}
   }
   function onClose(conn){
     const p=players.get(conn.pid);
@@ -783,7 +795,15 @@ function hostMain(){
   }
   function send(p,msg){if(p.conn&&p.conn.open){try{p.conn.send(msg)}catch(e){}}}
   function broadcast(fn){players.forEach(p=>{if(!p.bot)send(p,fn(p))})}
-  function phaseMsg(p){return {t:'phase',phase,title:S.title,out:!!p.out,late:!!p.late,dev:p.dev}}
+  function phaseMsg(p){return {t:'phase',phase,title:S.title,out:!!p.out,late:!!p.late,dev:p.dev,bonus:!!S.bonus}}
+  // 흔들기 보너스: 휴대폰이 보너스 단추를 눌렀을 때 (진행 화면에서 한 번 더 확인)
+  const BONUS_MAX=2, BONUS_GAP=6;
+  function onBonus(p){
+    if(phase!=='race'||!S.bonus||p.finished||p.out||p.late||p.dev!=='phone')return;
+    if((p.bonusN||0)>=BONUS_MAX||raceT-(p.bonusAt??-99)<BONUS_GAP)return;
+    p.bonusN=(p.bonusN||0)+1;p.bonusAt=raceT;p.boostT=1.8;
+    FX.whoosh();ticker(`${p.name} 선수, 보너스 부스터 획득!`);send(p,{t:'boost',bonus:true});
+  }
 
   // ── 선수 ──
   function newRunner(pid,name,bot){
@@ -821,7 +841,7 @@ function hostMain(){
     const act=active();
     if(!act.length){toast('달릴 참가자가 없어요');return}
     const order=act.slice().sort(()=>Math.random()-0.5);
-    order.forEach((p,i)=>{p.x=0;p.v=0;p.ph=Math.random()*6;p.finished=false;p.place=0;p.time=0;p.boostT=0;p.winner=false;p.steps=0;p.bucket=6;p.bucketT=t;p.lastStep=-9;p.botAcc=0;
+    order.forEach((p,i)=>{p.bonusN=0;p.bonusAt=-99;p.x=0;p.v=0;p.ph=Math.random()*6;p.finished=false;p.place=0;p.time=0;p.boostT=0;p.winner=false;p.steps=0;p.bucket=6;p.bucketT=t;p.lastStep=-9;p.botAcc=0;
       p.dT=0.06+0.88*((i+0.5)/order.length)+rnd(-0.02,0.02);p.d=p.dT;p.botRate=rnd(4.2,8.6);p.botDelay=rnd(0.05,0.5);p.hop=0});
     players.forEach(p=>{if(p.out){p.x=-4;p.v=0}});
     target=S.all?act.length:Math.min(S.win,act.length);
@@ -1196,6 +1216,7 @@ function playerMain(){
   $('#devInfo').innerHTML=isPhone?'<b>휴대폰 모드</b> · <b>흔들거나</b> 원을 <b>톡톡 터치</b>해서 달려요<br><small>떨어뜨리지 않게 주의! 흔들기 센서 허용 창이 뜨면 「허용」</small>':'<b>키보드 모드</b> · <b>스페이스바</b>를 눌렀다 뗐다 빠르게!<br><small>꾹 누르고 있으면 달리지 않아요</small>';
 
   let peer=null, conn=null, joined=false, phase='lobby', out=false, late=false, finished=false, look=null, myName='', myNum=0;
+  let bonusOn=false, bonusUsed=0, bonusState='idle', bonusCool=0, shakeStreak=0, lastShakeAt=0;
   let pending=0, stepTimes=[], lastStepAt=0, motionOK=false, motionSeen=false, motionListening=false, tapMode=false;
   let sens=1, retry=0, kicked=false, gotResult=false;
 
@@ -1256,7 +1277,8 @@ function playerMain(){
         setupInput();lockWake();break;
       case 'title':break;
       case 'phase':
-        phase=d.phase;out=d.out;late=d.late;if(phase==='countdown'||phase==='lobby'){finished=false;gotResult=false}
+        phase=d.phase;out=d.out;late=d.late;bonusOn=!!d.bonus;if(phase==='countdown'||phase==='lobby'){finished=false;gotResult=false;bonusUsed=0;bonusCool=0}
+        if(phase!=='race')hideBonus();
         renderPhase();break;
       case 'count':
         if(d.n>0){setState(String(d.n),true);setMsg('준비!')}else{setState('달려!!!',true);setTimeout(()=>{if(phase==='race'&&!finished)setState('달려!!!')},800)}
@@ -1264,9 +1286,9 @@ function playerMain(){
       case 'status':
         $('#pStats').classList.remove('hidden');$('#pRank').textContent=`${d.rank} / ${d.total}`;$('#pRemain').textContent=d.remain>0?d.remain.toFixed(0)+'m':'골인';break;
       case 'boost':{
-        const b=document.createElement('div');b.className='boostmsg';b.textContent='번개 부스터!';document.body.appendChild(b);setTimeout(()=>b.remove(),1900);vib([60,40,60]);break}
+        const b=document.createElement('div');b.className='boostmsg';b.textContent=d.bonus?'보너스 부스터!':'번개 부스터!';document.body.appendChild(b);setTimeout(()=>b.remove(),1900);vib([60,40,60]);break}
       case 'finish':
-        finished=true;setState(`${d.place}위 골인!`);setMsg(`기록 ${d.time.toFixed(2)}초${d.win?' · 당첨권 안!':''}`);vib([100,50,200]);break;
+        finished=true;hideBonus();setState(`${d.place}위 골인!`);setMsg(`기록 ${d.time.toFixed(2)}초${d.win?' · 당첨권 안!':''}`);vib([100,50,200]);break;
       case 'result':
         gotResult=true;
         $('#pRemain').textContent=d.time!=null?d.time.toFixed(2)+'초':d.dist.toFixed(1)+'m';
@@ -1343,9 +1365,40 @@ function playerMain(){
     lvl=Math.max(lvl,m);
     if(armed){
       if(m<lo){armed=false}
-      else if(pv&&m>hi&&(ax*pv[0]+ay*pv[1]+az*pv[2])/m<-0.4&&now-lastStepAt>GAP){pv=[ax/m,ay/m,az/m];doStep();return}
+      else if(pv&&m>hi&&(ax*pv[0]+ay*pv[1]+az*pv[2])/m<-0.4&&now-lastStepAt>GAP){pv=[ax/m,ay/m,az/m];shakeStep(now);return}
     }
-    if(!armed&&m>hi&&now-lastStepAt>GAP){armed=true;pv=[ax/m,ay/m,az/m];doStep()}
+    if(!armed&&m>hi&&now-lastStepAt>GAP){armed=true;pv=[ax/m,ay/m,az/m];shakeStep(now)}
+  }
+  // ── 흔들기 보너스: 흔들림 세기가 선을 5번 연속(0.7초 안 간격) 넘으면 → 잠시 뒤(무작위) 단추가 뜸 → 눌러야 부스터 ──
+  const BONUS_STREAK=5, BONUS_MAX_P=2;
+  function shakeStep(now){
+    doStep();
+    shakeStreak=now-lastShakeAt<700?shakeStreak+1:1;lastShakeAt=now;
+    if(shakeStreak>=BONUS_STREAK)tryBonus(now);
+  }
+  function tryBonus(now){
+    if(!bonusOn||phase!=='race'||finished||out||late||bonusState!=='idle'||bonusUsed>=BONUS_MAX_P||now<bonusCool)return;
+    bonusState='wait';shakeStreak=0;
+    setTimeout(showBonus,rnd(700,3000));            // 언제 뜰지 모름
+  }
+  function showBonus(){
+    if(phase!=='race'||finished){bonusState='idle';return}
+    bonusState='show';
+    const dur=Math.round(rnd(1500,2500));          // 얼마나 떠 있을지도 무작위
+    const b=document.createElement('button');b.id='bonusBtn';b.type='button';b.style.setProperty('--dur',dur+'ms');
+    b.innerHTML='<b>부스터 받기!</b><small>지금 눌러요</small><i></i>';
+    const w=Math.min(innerWidth,460);b.style.left=Math.round((innerWidth-w)/2+rnd(8,Math.max(10,w-210)))+'px';b.style.top=Math.round(innerHeight*rnd(0.15,0.6))+'px';
+    let done=false;
+    const take=e=>{e.preventDefault();e.stopPropagation();if(done)return;done=true;
+      try{conn&&conn.open&&conn.send({t:'bonus'})}catch(x){}
+      bonusUsed++;bonusCool=performance.now()+6000;b.remove();bonusState='idle';vib(40)};
+    b.addEventListener('touchstart',take,{passive:false});
+    b.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&'ontouchstart' in window)return;take(e)});
+    b.addEventListener('contextmenu',e=>e.preventDefault());
+    document.body.appendChild(b);vib(20);
+    setTimeout(()=>{if(done)return;done=true;b.classList.add('miss');setTimeout(()=>b.remove(),300);bonusState='idle';bonusCool=performance.now()+2500},dur);
+  }
+  function hideBonus(){const b=$('#bonusBtn');if(b)b.remove();if(bonusState==='show')bonusState='idle'
   }
   // 흔들림 세기 막대 (가운데 선 = 1회 인정 기준)
   (function gauge(){
