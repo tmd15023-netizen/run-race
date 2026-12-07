@@ -233,7 +233,7 @@ details.settings summary{font-weight:800;cursor:pointer}
       <summary>⚙️ 경기 설정</summary>
       <div class="setgrid">
         <label>대회 제목</label><input type="text" id="setTitle" maxlength="24">
-        <label>거리</label><select id="setDist"><option value="50">50m (짧게)</option><option value="100">100m</option><option value="150">150m</option><option value="200">200m (길게)</option></select>
+        <label>거리</label><select id="setDist"><option value="50">50m (짧게)</option><option value="100">100m</option><option value="150">150m (기본)</option><option value="200">200m (길게)</option></select>
         <label>당첨 인원</label><div class="inl"><input type="number" id="setWin" min="1" max="100"> 명 <label class="inl"><input type="checkbox" id="setAll"> 전원 순위(순번 정하기)</label></div>
         <label>제한 시간</label><select id="setLimit"><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option><option value="120">120초</option></select>
         <label>깜짝 부스터</label><label class="inl"><input type="checkbox" id="setBoost"> 뒤처진 선수에게 가끔 ⚡ 가속</label>
@@ -319,7 +319,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-8';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-9';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const FONT = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -509,9 +509,10 @@ if(typeof Peer==='undefined'){
 function hostMain(){
   $('#hostApp').classList.remove('hidden');$('#hVer').textContent='· 버전 '+APP_VER;
   const cv=$('#stage'), c=cv.getContext('2d');
-  const DEF={title:'번개 트랙 레이스',dist:100,win:3,all:false,limit:90,boost:true,shake:1,v:2};
+  const DEF={title:'번개 트랙 레이스',dist:150,win:3,all:false,limit:90,boost:true,shake:1,v:3};
   let S; try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem('ibrun-set')||'{}'))}catch(e){S=Object.assign({},DEF)}
-  if(S.v!==2){S.shake=1;S.v=2}   // 예전 기본값(×1.2) 정리
+  if(!S.v||S.v<2){S.shake=1}            // 예전 기본값(×1.2) 정리
+  if(!S.v||S.v<3){if(S.dist===100)S.dist=150;S.v=3}   // 기본 거리 100m → 150m
   const saveS=()=>localStorage.setItem('ibrun-set',JSON.stringify(S));
 
   // ── 상태 ──
