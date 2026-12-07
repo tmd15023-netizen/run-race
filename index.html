@@ -175,6 +175,13 @@ details.settings summary{font-weight:800;cursor:pointer}
 .sens{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700}
 .sens button{background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:5px 12px;font-weight:800;font-size:13px}
 .sens button.on{background:var(--gold);color:#222}
+.gauge{width:100%;text-align:left}
+.gauge .gl{font-size:12.5px;font-weight:800;margin-bottom:4px}
+.gauge .gl small{opacity:.7;font-weight:600}
+.gauge .gb{position:relative;height:16px;background:rgba(255,255,255,.12);border-radius:8px;overflow:hidden}
+.gauge .gb i{display:block;height:100%;width:0;background:#6fa8ff;border-radius:8px}
+.gauge .gb i.over{background:linear-gradient(90deg,#6fa8ff,#ffd23d)}
+.gauge .gb b{position:absolute;left:50%;top:0;bottom:0;width:3px;background:#fff}
 .holdwarn{color:#ffb0bd;font-weight:800;font-size:14px;min-height:20px}
 .boostmsg{position:fixed;left:50%;top:30%;transform:translateX(-50%);background:linear-gradient(135deg,#ffd23d,#ff8a00);color:#2a1500;font-size:30px;font-weight:900;padding:14px 26px;border-radius:18px;box-shadow:0 10px 40px rgba(255,170,0,.6);animation:ptag2 1.8s ease-out forwards;pointer-events:none;white-space:nowrap}
 @keyframes ptag2{0%{transform:translateX(-50%) scale(2);opacity:0}15%{transform:translateX(-50%) scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
@@ -291,6 +298,7 @@ details.settings summary{font-weight:800;cursor:pointer}
       <div class="holdwarn" id="holdWarn"></div>
       <div class="meter"><i id="pMeter"></i></div>
       <div class="rate">초당 <b id="pRate">0</b>회</div>
+      <div class="gauge hidden" id="gauge"><div class="gl">흔들림 세기 <small>선을 넘으면 1걸음</small></div><div class="gb"><i id="gBar"></i><b></b></div></div>
       <div class="sens hidden" id="sensBox">흔들기 감도
         <button data-s="0">둔감</button><button data-s="1" class="on">보통</button><button data-s="2">민감</button></div>
       <button id="motionBtn" class="btn hidden">📱 흔들기 센서 켜기</button>
@@ -1116,7 +1124,7 @@ function playerMain(){
     else if(isPhone){
       $('#pIcon').textContent='📱';
       $('#pGuide').innerHTML='휴대폰을 꼭 쥐고 위아래로 힘껏 흔들기!<small>손목에 힘 빼고 빠르게 · 떨어뜨리지 않게 조심</small>';
-      $('#sensBox').classList.remove('hidden');
+      $('#sensBox').classList.remove('hidden');$('#gauge').classList.remove('hidden');
       setTimeout(()=>{if(!motionSeen&&!tapMode){if(motionListening)enableTap('흔들기 센서 신호가 없어 화면 탭으로 달려요');else $('#motionBtn').classList.remove('hidden')}},3500);
     }else{
       $('#pIcon').textContent='⌨️';
@@ -1135,9 +1143,13 @@ function playerMain(){
   window.addEventListener('keyup',e=>{if(e.code==='Space'||e.key===' '){spaceDown=false;if(joined)e.preventDefault();$('#holdWarn').textContent=''}});
   window.addEventListener('blur',()=>{spaceDown=false});
 
-  // 흔들기: 가속도 크기가 문턱을 넘었다가 내려와야 1회 (꾹 흔들림 연속 인정 방지)
-  const HI=[17,12,8];
-  let armed=false, gx=0,gy=0,gz=0, gInit=false;
+  // 흔들기 판정
+  //  · 흔들림 세기가 기준을 넘으면 1회
+  //  · 다음 1회는 ① 세기가 내려갔다 다시 넘거나 ② 반대 방향으로 기준을 넘을 때 (계속 흔들어도 왕복마다 인정)
+  //  · 폰을 가만히 기울이거나 한 방향으로 계속 밀면 늘지 않음
+  const HI=[11,7,4.5];
+  let armed=false, pv=null, gx=0,gy=0,gz=0, gInit=false, lvl=0;
+  sens=clamp(parseInt(localStorage.getItem('ibrun-sens')??'1')||0,0,2);
   function startMotion(){
     if(motionListening)return;motionListening=true;
     window.addEventListener('devicemotion',onMotion);
@@ -1148,15 +1160,27 @@ function playerMain(){
     if(a&&a.x!=null&&(a.x||a.y||a.z)){ax=a.x;ay=a.y;az=a.z}
     else{const b=e.accelerationIncludingGravity;if(!b||b.x==null)return;
       if(!gInit){gx=b.x;gy=b.y;gz=b.z;gInit=true}
-      gx=gx*0.9+b.x*0.1;gy=gy*0.9+b.y*0.1;gz=gz*0.9+b.z*0.1;ax=b.x-gx;ay=b.y-gy;az=b.z-gz}
+      gx=gx*0.92+b.x*0.08;gy=gy*0.92+b.y*0.08;gz=gz*0.92+b.z*0.08;ax=b.x-gx;ay=b.y-gy;az=b.z-gz}
     motionSeen=true;
-    const m=Math.hypot(ax,ay,az), hi=HI[sens], lo=hi*0.45, now=performance.now();
-    if(!armed){if(m>hi&&now-lastStepAt>85){armed=true;doStep()}}
-    else if(m<lo)armed=false;
+    const m=Math.hypot(ax,ay,az), hi=HI[sens], lo=hi*0.5, now=performance.now();
+    lvl=Math.max(lvl,m);
+    if(armed){
+      if(m<lo){armed=false}
+      else if(pv&&m>hi&&(ax*pv[0]+ay*pv[1]+az*pv[2])/m<-0.4&&now-lastStepAt>70){pv=[ax/m,ay/m,az/m];doStep();return}
+    }
+    if(!armed&&m>hi&&now-lastStepAt>70){armed=true;pv=[ax/m,ay/m,az/m];doStep()}
   }
-  document.querySelectorAll('#sensBox button').forEach(b=>b.onclick=()=>{sens=+b.dataset.s;document.querySelectorAll('#sensBox button').forEach(x=>x.classList.toggle('on',x===b))});
+  // 흔들림 세기 막대 (가운데 선 = 1회 인정 기준)
+  (function gauge(){
+    requestAnimationFrame(gauge);
+    if(!motionListening||tapMode)return;
+    const hi=HI[sens], g=$('#gBar');if(!g)return;
+    g.style.width=Math.min(100,lvl/(hi*2)*100)+'%';g.classList.toggle('over',lvl>hi);
+    lvl*=0.9;
+  })();
+  document.querySelectorAll('#sensBox button').forEach(b=>{b.classList.toggle('on',+b.dataset.s===sens);b.onclick=()=>{sens=+b.dataset.s;localStorage.setItem('ibrun-sens',sens);document.querySelectorAll('#sensBox button').forEach(x=>x.classList.toggle('on',x===b))}});
   function enableTap(why){
-    tapMode=true;motionSeen=true;$('#tapBtn').classList.remove('hidden');$('#sensBox').classList.add('hidden');$('#motionBtn').classList.add('hidden');
+    tapMode=true;motionSeen=true;$('#tapBtn').classList.remove('hidden');$('#sensBox').classList.add('hidden');$('#gauge').classList.add('hidden');$('#motionBtn').classList.add('hidden');
     $('#pIcon').textContent='👆';$('#pGuide').innerHTML=`화면 아래 버튼을 빠르게 탭!<small>${why}</small>`;
   }
   $('#tapBtn').addEventListener('pointerdown',e=>{e.preventDefault();doStep()});
