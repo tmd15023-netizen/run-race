@@ -234,7 +234,7 @@ details.settings summary{font-weight:800;cursor:pointer}
         <label>당첨 인원</label><div class="inl"><input type="number" id="setWin" min="1" max="100"> 명 <label class="inl"><input type="checkbox" id="setAll"> 전원 순위(순번 정하기)</label></div>
         <label>제한 시간</label><select id="setLimit"><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option><option value="120">120초</option></select>
         <label>깜짝 부스터</label><label class="inl"><input type="checkbox" id="setBoost"> 뒤처진 선수에게 가끔 ⚡ 가속</label>
-        <label>흔들기 보정</label><select id="setShake"><option value="1">×1.0 (보정 없음)</option><option value="1.2">×1.2</option><option value="1.4">×1.4</option><option value="1.6">×1.6</option></select>
+        <label>흔들기 보정</label><select id="setShake"><option value="0.7">×0.7 (휴대폰 느리게)</option><option value="0.85">×0.85</option><option value="1">×1.0 (보정 없음)</option><option value="1.2">×1.2</option><option value="1.4">×1.4</option><option value="1.6">×1.6</option></select>
       </div>
     </details>
     <button id="startBtn" class="btn primary big" disabled>▶ 레이스 시작</button>
@@ -504,8 +504,9 @@ if(typeof Peer==='undefined'){
 function hostMain(){
   $('#hostApp').classList.remove('hidden');
   const cv=$('#stage'), c=cv.getContext('2d');
-  const DEF={title:'번개 트랙 레이스',dist:100,win:3,all:false,limit:90,boost:true,shake:1.2};
+  const DEF={title:'번개 트랙 레이스',dist:100,win:3,all:false,limit:90,boost:true,shake:1,v:2};
   let S; try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem('ibrun-set')||'{}'))}catch(e){S=Object.assign({},DEF)}
+  if(S.v!==2){S.shake=1;S.v=2}   // 예전 기본값(×1.2) 정리
   const saveS=()=>localStorage.setItem('ibrun-set',JSON.stringify(S));
 
   // ── 상태 ──
@@ -1147,7 +1148,8 @@ function playerMain(){
   //  · 흔들림 세기가 기준을 넘으면 1회
   //  · 다음 1회는 ① 세기가 내려갔다 다시 넘거나 ② 반대 방향으로 기준을 넘을 때 (계속 흔들어도 왕복마다 인정)
   //  · 폰을 가만히 기울이거나 한 방향으로 계속 밀면 늘지 않음
-  const HI=[11,7,4.5];
+  const HI=[13,9.5,6.5];
+  const GAP=115;   // 두 걸음 사이 최소 간격(ms) → 흔들기는 초당 최대 약 8~9회
   let armed=false, pv=null, gx=0,gy=0,gz=0, gInit=false, lvl=0;
   sens=clamp(parseInt(localStorage.getItem('ibrun-sens')??'1')||0,0,2);
   function startMotion(){
@@ -1166,9 +1168,9 @@ function playerMain(){
     lvl=Math.max(lvl,m);
     if(armed){
       if(m<lo){armed=false}
-      else if(pv&&m>hi&&(ax*pv[0]+ay*pv[1]+az*pv[2])/m<-0.4&&now-lastStepAt>70){pv=[ax/m,ay/m,az/m];doStep();return}
+      else if(pv&&m>hi&&(ax*pv[0]+ay*pv[1]+az*pv[2])/m<-0.4&&now-lastStepAt>GAP){pv=[ax/m,ay/m,az/m];doStep();return}
     }
-    if(!armed&&m>hi&&now-lastStepAt>70){armed=true;pv=[ax/m,ay/m,az/m];doStep()}
+    if(!armed&&m>hi&&now-lastStepAt>GAP){armed=true;pv=[ax/m,ay/m,az/m];doStep()}
   }
   // 흔들림 세기 막대 (가운데 선 = 1회 인정 기준)
   (function gauge(){
