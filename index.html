@@ -256,9 +256,38 @@ body .pname span{opacity:1;color:var(--ink2)}
 body .warn{background:var(--soft);border:1px solid var(--bd);color:var(--ink)}
 body #pIcon{font-size:26px;font-weight:900;letter-spacing:1px}
 body .pulse.touchable #pIcon:empty{display:none}
+
+/* ───────── 강사 화면 비밀번호 ───────── */
+#lockGate{position:fixed;inset:0;display:grid;place-items:center;background:var(--pbg);padding:16px}
+.lockcard{width:min(360px,100%);background:var(--panel);border:1px solid var(--bd);border-radius:14px;padding:26px 24px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.lockcard h1{font-size:22px;font-weight:900;letter-spacing:-.5px}
+.lockcard p{font-size:13px;color:var(--ink2);line-height:1.5}
+.lockcard input{width:100%;font-size:20px;font-weight:800;text-align:center;letter-spacing:4px;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--ink);font-family:inherit;outline:none}
+.lockcard input:focus{border-color:var(--accent)}
+.lockcard .err{color:#ff8a8a;font-size:13px;font-weight:800;min-height:18px}
+.lockcard .row{display:flex;gap:8px}
+.lockcard .row .btn{flex:1}
+.lockcard .lab{font-size:12.5px;font-weight:800;text-align:left;color:var(--ink2);margin-bottom:-6px}
+.lockcard .hint{font-size:11.5px;color:var(--ink2);line-height:1.5;text-align:left}
+.lockicon{width:44px;height:44px;margin:0 auto;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center}
+.lockicon svg,.keyico{width:22px;height:22px}
+#keyBtn{display:inline-flex;align-items:center;gap:5px}
+#keyBtn .keyico{width:15px;height:15px}
 </style>
 </head>
 <body>
+
+<!-- ============ 강사 화면 잠금 ============ -->
+<div id="lockGate" class="hidden">
+  <form class="lockcard" id="lockForm" autocomplete="off">
+    <div class="lockicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+    <h1>강사 화면</h1>
+    <p>진행용 비밀번호를 넣어 주세요.<br>참가자는 진행 화면의 QR로 입장합니다.</p>
+    <input type="password" id="lockPw" placeholder="비밀번호" autofocus>
+    <div class="err" id="lockErr"></div>
+    <button type="submit" class="btn primary big">들어가기</button>
+  </form>
+</div>
 
 <!-- ============ 진행(호스트) 화면 ============ -->
 <div id="hostApp" class="hidden">
@@ -345,7 +374,21 @@ body .pulse.touchable #pIcon:empty{display:none}
     <button class="btn sm" id="sfxBtn">효과음 ON</button>
     <button class="btn sm" id="bgmBtn">BGM ON</button>
     <button class="btn sm" id="fsBtn">전체화면</button>
+    <button class="btn sm" id="keyBtn" title="강사 화면 비밀번호 바꾸기"><svg class="keyico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="m16 7 3 3"/><path d="m18 5 2 2"/></svg>비밀번호</button>
   </nav>
+
+  <div id="pwBox" class="overlay hidden">
+    <form class="lockcard" id="pwForm" autocomplete="off">
+      <div class="lockicon"><svg class="keyico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="m16 7 3 3"/><path d="m18 5 2 2"/></svg></div>
+      <h1>비밀번호 바꾸기</h1>
+      <div class="lab">지금 비밀번호</div><input type="password" id="pwOld">
+      <div class="lab">새 비밀번호 (4자 이상)</div><input type="password" id="pwNew">
+      <div class="lab">새 비밀번호 한 번 더</div><input type="password" id="pwNew2">
+      <div class="err" id="pwErr"></div>
+      <div class="row"><button type="button" class="btn" id="pwCancel">취소</button><button type="submit" class="btn primary">바꾸기</button></div>
+      <div class="hint">· 바꾼 비밀번호는 <b>이 컴퓨터의 이 브라우저</b>에만 저장됨<br>· 다른 컴퓨터에서는 처음 비밀번호(1234)로 열림<br>· 잊어버리면 브라우저의 사이트 데이터를 지우면 1234로 돌아감</div>
+    </form>
+  </div>
 </div>
 
 <!-- ============ 참가자 화면 ============ -->
@@ -389,7 +432,7 @@ body .pulse.touchable #pIcon:empty{display:none}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-12';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-13';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const TH = {"sky": ["#6cc2f5", "#d2ecfc"], "rail": "#18181b", "crowd": "#2a2a2e", "rowA": "#36363b", "rowB": "#303035", "adBg": "#18181b", "ads": [["#c6f432", "#18181b"], ["#18181b", "#c6f432"], ["#fafafa", "#18181b"], ["#18181b", "#fafafa"]], "track": ["#b9503a", "#d4644a"], "grass": ["#43a84f", "#338a3e"], "tagBg": "rgba(24,24,27,.92)", "tagText": "#fafafa", "panel": "rgba(24,24,27,.9)", "barLine": "rgba(255,255,255,.3)", "barText": "#fafafa", "titleFill": "#fafafa", "titleStroke": "rgba(24,24,27,.85)", "subText": "#c6f432", "banner": "#18181b", "bannerTop": "#c6f432", "bannerText": "#c6f432", "meShadow": "rgba(255,255,255,.07)", "pole": "#3a3a40"};   // 캔버스 색 (차콜 & 라임)
@@ -578,18 +621,56 @@ const FX = (()=>{
   };
 })();
 
+/* ───────── 강사 화면 비밀번호 (서버 없이 화면에서만 확인하는 간단 잠금) ───────── */
+const PW_DEFAULT_HASH='79cae5aeee4e9ec9dc8b8e9a95bd7c78a555815b0706e2201d10ec539d85079a'; // 처음 비밀번호 1234
+async function pwHash(s){
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ibrun26:'+s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+const pwCurrent=()=>localStorage.getItem('ibrun-pw')||PW_DEFAULT_HASH;
+function hostGate(){
+  // 같은 탭에서 한 번 열면 새로고침해도 다시 묻지 않음 (브라우저를 닫으면 다시 물음)
+  if(sessionStorage.getItem('ibrun-ok')===pwCurrent()){hostMain();return}
+  const g=$('#lockGate'), inp=$('#lockPw'), err=$('#lockErr');
+  g.classList.remove('hidden');setTimeout(()=>inp.focus(),50);
+  $('#lockForm').onsubmit=async e=>{
+    e.preventDefault();
+    if(await pwHash(inp.value)===pwCurrent()){
+      sessionStorage.setItem('ibrun-ok',pwCurrent());g.classList.add('hidden');hostMain();
+    }else{err.textContent='비밀번호가 맞지 않아요';inp.value='';inp.focus()}
+  };
+}
+function setupPwChange(){
+  const box=$('#pwBox'), err=$('#pwErr');
+  const close=()=>{box.classList.add('hidden');['#pwOld','#pwNew','#pwNew2'].forEach(s=>$(s).value='');err.textContent=''};
+  $('#keyBtn').onclick=()=>{box.classList.remove('hidden');setTimeout(()=>$('#pwOld').focus(),50)};
+  $('#pwCancel').onclick=close;
+  box.onclick=e=>{if(e.target===box)close()};
+  $('#pwForm').onsubmit=async e=>{
+    e.preventDefault();
+    const o=$('#pwOld').value, n=$('#pwNew').value, n2=$('#pwNew2').value;
+    if(await pwHash(o)!==pwCurrent()){err.textContent='지금 비밀번호가 맞지 않아요';return}
+    if(n.length<4){err.textContent='새 비밀번호는 4자 이상으로 해 주세요';return}
+    if(n!==n2){err.textContent='새 비밀번호 두 칸이 서로 달라요';return}
+    const h=await pwHash(n);localStorage.setItem('ibrun-pw',h);sessionStorage.setItem('ibrun-ok',h);
+    close();const t=$('#toast');t.textContent='비밀번호를 바꿨어요 (이 컴퓨터에 저장)';t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200);
+  };
+}
+
+
 /* ───────── 시작: 주소에 room 이 있으면 참가자, 없으면 진행 화면 ───────── */
 const params = new URLSearchParams(location.search);
 const ROOM = (params.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 if(typeof Peer==='undefined'){
   document.body.innerHTML='<div style="padding:40px;font-size:20px;line-height:1.6;color:#fff">인터넷 연결이 필요합니다.<br>연결 라이브러리(PeerJS)를 불러오지 못했어요. 인터넷 연결을 확인한 뒤 새로고침해 주세요.</div>';
-} else if(ROOM) playerMain(); else hostMain();
+} else if(ROOM) playerMain(); else hostGate();
 
 /* ════════════════════════════════════════════
    진행(호스트) 화면
    ════════════════════════════════════════════ */
 function hostMain(){
   $('#hostApp').classList.remove('hidden');$('#hVer').textContent='· 버전 '+APP_VER;
+  setupPwChange();
   const cv=$('#stage'), c=cv.getContext('2d');
   const DEF={title:'번개 트랙 레이스',dist:150,win:3,all:false,limit:90,boost:true,shake:1,v:3};
   let saved={}; try{saved=JSON.parse(localStorage.getItem('ibrun-set')||'{}')||{}}catch(e){saved={}}
