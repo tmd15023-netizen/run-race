@@ -319,7 +319,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-9';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-10';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const FONT = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -510,9 +510,12 @@ function hostMain(){
   $('#hostApp').classList.remove('hidden');$('#hVer').textContent='· 버전 '+APP_VER;
   const cv=$('#stage'), c=cv.getContext('2d');
   const DEF={title:'번개 트랙 레이스',dist:150,win:3,all:false,limit:90,boost:true,shake:1,v:3};
-  let S; try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem('ibrun-set')||'{}'))}catch(e){S=Object.assign({},DEF)}
-  if(!S.v||S.v<2){S.shake=1}            // 예전 기본값(×1.2) 정리
-  if(!S.v||S.v<3){if(S.dist===100)S.dist=150;S.v=3}   // 기본 거리 100m → 150m
+  let saved={}; try{saved=JSON.parse(localStorage.getItem('ibrun-set')||'{}')||{}}catch(e){saved={}}
+  const sv=saved.v||0;                       // 저장된 설정의 판 번호 (DEF 와 합치기 전에 읽어야 함)
+  let S=Object.assign({},DEF,saved);
+  if(sv<2)S.shake=1;                          // 예전 기본값(×1.2) 정리
+  if(sv<3&&S.dist===100)S.dist=150;           // 기본 거리 100m → 150m
+  S.v=3;
   const saveS=()=>localStorage.setItem('ibrun-set',JSON.stringify(S));
 
   // ── 상태 ──
