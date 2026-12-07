@@ -186,6 +186,8 @@ details.settings summary{font-weight:800;cursor:pointer}
 .gauge .gb b{position:absolute;left:50%;top:0;bottom:0;width:3px;background:#fff}
 .holdwarn{color:#ffb0bd;font-weight:800;font-size:14px;min-height:20px}
 .pver{font-size:11px;opacity:.45;margin-top:6px}
+.credit{font-size:10.5px;opacity:.55;line-height:1.4}
+.credit a{color:inherit}
 .boostmsg{position:fixed;left:50%;top:30%;transform:translateX(-50%);background:linear-gradient(135deg,#ffd23d,#ff8a00);color:#2a1500;font-size:30px;font-weight:900;padding:14px 26px;border-radius:18px;box-shadow:0 10px 40px rgba(255,170,0,.6);animation:ptag2 1.8s ease-out forwards;pointer-events:none;white-space:nowrap}
 @keyframes ptag2{0%{transform:translateX(-50%) scale(2);opacity:0}15%{transform:translateX(-50%) scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
 </style>
@@ -241,6 +243,7 @@ details.settings summary{font-weight:800;cursor:pointer}
       </div>
     </details>
     <button id="startBtn" class="btn primary big" disabled>▶ 레이스 시작</button>
+    <div class="credit">🎵 레이스 음악: "Exhilarate" Kevin MacLeod (incompetech.com) · Licensed under <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>
   </aside>
 
   <div id="bigCount" class="hidden"></div>
@@ -261,6 +264,7 @@ details.settings summary{font-weight:800;cursor:pointer}
         <button class="btn" id="hideRes">👀 트랙 보기</button>
         <button class="btn green" id="resLobby">🏠 대기실로</button>
       </div>
+      <div class="credit" style="text-align:center;margin-top:12px">🎵 "Exhilarate" Kevin MacLeod (incompetech.com) · Licensed under Creative Commons: By Attribution 4.0 License</div>
     </div>
   </div>
 
@@ -319,7 +323,7 @@ details.settings summary{font-weight:800;cursor:pointer}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1207-10';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1207-11';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const FONT = 'Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif';
@@ -446,7 +450,16 @@ const FX = (()=>{
     bgmG=ac.createGain();bgmG.gain.value=bgmOn?0.2:0;bgmG.connect(master);
     nb=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
     timer=setInterval(sched,30);
+    loadSong();
   }
+  // 레이스 음악 파일 (못 불러오면 합성 음악으로 대신 재생)
+  // "Exhilarate" Kevin MacLeod (incompetech.com) · CC BY 4.0
+  const SONG_VOL=0.6; let song=null, fadeT=0;
+  function loadSong(){if(song)return;song=new Audio('bgm/exhilarate.mp3?v='+APP_VER);song.loop=true;song.preload='auto';song.volume=SONG_VOL;song.load()}
+  function songPlay(restart){if(!song)loadSong();clearInterval(fadeT);song.volume=SONG_VOL;if(restart)try{song.currentTime=0}catch(e){}const p=song.play();if(p&&p.catch)p.catch(()=>{})}
+  function songStop(fade){if(!song||song.paused)return;clearInterval(fadeT);if(!fade){song.pause();return}
+    fadeT=setInterval(()=>{song.volume=Math.max(0,song.volume-0.04);if(song.volume<=0.01){clearInterval(fadeT);song.pause();song.volume=SONG_VOL}},70)}
+  const songOn=()=>song&&!song.paused&&!song.error;
   function tone(f,t0,dur,type,vol,dest,slide){
     const o=ac.createOscillator(),g=ac.createGain();o.type=type||'square';o.frequency.setValueAtTime(f,t0);
     if(slide)o.frequency.exponentialRampToValueAtTime(slide,t0+dur);
@@ -465,6 +478,7 @@ const FX = (()=>{
     if(!ac||!bgmOn)return;
     if(nextT<ac.currentTime)nextT=ac.currentTime+0.05;
     const race=mode==='race', spb=60/(race?152:112)/4;
+    if(race&&songOn()){nextT=ac.currentTime+0.05;return}   // 음악 파일이 나오는 중이면 합성 음악은 쉼
     while(nextT<ac.currentTime+0.2){
       const t=nextT, bar=Math.floor(step/16)%4, s=step%16, ch=CH[bar];
       if(race){
@@ -481,10 +495,11 @@ const FX = (()=>{
   }
   return {
     init,
-    setMode(m){mode=m},
+    setMode(m){if(m==='race'&&mode!=='race'){if(bgmOn)songPlay(true)}else if(m!=='race'&&mode==='race')songStop(true);mode=m},
     get sfx(){return sfxOn}, get bgm(){return bgmOn},
     toggleSfx(){sfxOn=!sfxOn;return sfxOn},
-    toggleBgm(){bgmOn=!bgmOn;if(bgmG)bgmG.gain.value=bgmOn?0.2:0;return bgmOn},
+    toggleBgm(){bgmOn=!bgmOn;if(bgmG)bgmG.gain.value=bgmOn?0.2:0;if(!bgmOn)songStop(false);else if(mode==='race')songPlay(false);return bgmOn},
+    get songState(){return song?{paused:song.paused,ready:song.readyState,err:!!song.error,t:song.currentTime,vol:song.volume}:null},
     beep(hi){if(!ok())return;const t=ac.currentTime;tone(hi?1320:660,t,hi?0.6:0.22,'square',0.25)},
     gun(){if(!ok())return;const t=ac.currentTime;noise(t,0.55,0.9,'lowpass',2600,0.7);tone(160,t,0.35,'sine',0.6,sfxG,35)},
     cheer(d){if(!ok())return;const t=ac.currentTime;noise(t,d||2.2,0.22,'bandpass',1100,0.6,sfxG,0.35);noise(t+0.1,(d||2.2)*0.8,0.12,'bandpass',2400,0.8,sfxG,0.3)},
