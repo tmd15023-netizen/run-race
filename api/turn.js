@@ -26,7 +26,11 @@ module.exports = async (req, res) => {
     });
     let r = await call('generate-ice-servers');
     if (r.status === 404) { const r2 = await call('generate'); if (r2.ok) r = r2; else hint.old = r2.status; }
-    if (!r.ok) return res.status(502).json({ iceServers: [], err: 'cf' + r.status, hint });
+    if (!r.ok) {
+      let msg = ''; try { msg = (await r.text()).slice(0, 160); } catch (e) {}
+      hint.idTag = require('crypto').createHash('sha256').update(id).digest('hex').slice(0, 6); // 값이 바뀌었는지만 알아보는 표시
+      return res.status(502).json({ iceServers: [], err: 'cf' + r.status, hint, msg });
+    }
     const j = await r.json();
     const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
     return res.status(200).json({ iceServers: list, configured: true });
