@@ -9,8 +9,6 @@ const ALLOW = /(^|\.)vercel\.app$|^localhost$|^127\.0\.0\.1$/;
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const id = (process.env.TURN_KEY_ID || '').trim(), token = (process.env.TURN_KEY_API_TOKEN || '').trim();
-  // 설정 점검용 힌트(값 자체는 내보내지 않음: 길이와 형식만)
-  const hint = { idLen: id.length, idHex: /^[0-9a-f]+$/i.test(id), tokLen: token.length, tokHex: /^[0-9a-f]+$/i.test(token) };
   if (!id || !token) return res.status(200).json({ iceServers: [], configured: false });
 
   // 이 게임 주소에서 온 요청만 (다른 사이트가 중계 사용량을 빼 쓰지 못하게)
@@ -25,12 +23,9 @@ module.exports = async (req, res) => {
       body: JSON.stringify({ ttl: TTL })
     });
     let r = await call('generate-ice-servers');
-    if (r.status === 404) { const r2 = await call('generate'); if (r2.ok) r = r2; else hint.old = r2.status; }
-    if (!r.ok) {
-      let msg = ''; try { msg = (await r.text()).slice(0, 160); } catch (e) {}
-      hint.idTag = require('crypto').createHash('sha256').update(id).digest('hex').slice(0, 6); // 값이 바뀌었는지만 알아보는 표시
-      return res.status(502).json({ iceServers: [], err: 'cf' + r.status, hint, msg });
-    }
+    if (r.status === 404) { const r2 = await call('generate'); if (r2.ok) r = r2; }
+    // 404: TURN_KEY_ID 가 TURN 열쇠 ID 가 아님 / 401: TURN_KEY_API_TOKEN 이 틀림
+    if (!r.ok) return res.status(502).json({ iceServers: [], err: 'cf' + r.status });
     const j = await r.json();
     const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
     return res.status(200).json({ iceServers: list, configured: true });
