@@ -19,11 +19,13 @@ module.exports = async (req, res) => {
   if (!ALLOW.test(host)) return res.status(403).json({ iceServers: [], err: 'origin' });
 
   try {
-    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
+    const call = path => fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/${path}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ttl: TTL })
     });
+    let r = await call('generate-ice-servers');
+    if (r.status === 404) { const r2 = await call('generate'); if (r2.ok) r = r2; else hint.old = r2.status; }
     if (!r.ok) return res.status(502).json({ iceServers: [], err: 'cf' + r.status, hint });
     const j = await r.json();
     const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
