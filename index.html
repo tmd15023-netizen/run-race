@@ -446,7 +446,7 @@ body .pulse.touchable #pIcon:empty{display:none}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1210-3';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
+const APP_VER = '1210-4';   // 고칠 때마다 올림 → QR 주소가 바뀌어 휴대폰이 옛 화면을 쓰지 않음
 const MAX_PLAYERS = 100;
 const IMP = 1.0, DRAG = 1.4;              // 한 번 누를 때 속도 증가량, 감속 계수
 const TH = {"sky": ["#6cc2f5", "#d2ecfc"], "rail": "#18181b", "crowd": "#2a2a2e", "rowA": "#36363b", "rowB": "#303035", "adBg": "#18181b", "ads": [["#c6f432", "#18181b"], ["#18181b", "#c6f432"], ["#fafafa", "#18181b"], ["#18181b", "#fafafa"]], "track": ["#b9503a", "#d4644a"], "grass": ["#43a84f", "#338a3e"], "tagBg": "rgba(24,24,27,.92)", "tagText": "#fafafa", "panel": "rgba(24,24,27,.9)", "barLine": "rgba(255,255,255,.3)", "barText": "#fafafa", "titleFill": "#fafafa", "titleStroke": "rgba(24,24,27,.85)", "subText": "#c6f432", "banner": "#18181b", "bannerTop": "#c6f432", "bannerText": "#c6f432", "meShadow": "rgba(255,255,255,.07)", "pole": "#3a3a40"};   // 캔버스 색 (차콜 & 라임)
@@ -640,6 +640,17 @@ const FX = (()=>{
    · 서버가 없는 곳(GitHub Pages·내 컴퓨터 시험): 이 브라우저에만 저장하는 간단 잠금으로 동작 */
 const PW_DEFAULT_HASH='79cae5aeee4e9ec9dc8b8e9a95bd7c78a555815b0706e2201d10ec539d85079a'; // 처음 비밀번호 1234
 const PW_API=(location.protocol==='https:'&&!/github\.io$/.test(location.hostname))?'api/pw':null;
+// 중계(TURN) 접속 정보: Vercel 서버(api/turn)에서 받아 옴. 학교 와이파이처럼 기기끼리 바로 연결이 막힌 곳에서 필요
+// 못 받으면(서버 설정 전·GitHub Pages) 예전처럼 직접 연결만 시도
+let iceOn=false;
+const iceReady=(async()=>{ if(!PW_API)return null;
+  try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),4000);
+    const r=await fetch('api/turn',{cache:'no-store',signal:ac.signal}); clearTimeout(t);
+    const j=await r.json();
+    if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceOn=true;return j.iceServers.concat([{urls:'stun:stun.l.google.com:19302'}])}
+  }catch(e){}
+  return null })();
+async function peerOpts(){const ice=await iceReady;return ice?{debug:1,config:{iceServers:ice}}:{debug:1}}
 async function pwHash(s){
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ibrun26:'+s));
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -751,11 +762,11 @@ function hostMain(){
   // GitHub Pages(10분 캐시)에서만 옛 화면 방지용으로 &v=버전 을 붙임
   const needVer=/github\.io$/.test(location.hostname);
   const joinUrl=()=>location.href.split('#')[0].split('?')[0]+'?room='+code+(needVer?'&v='+APP_VER:'');
-  function startPeer(){
+  async function startPeer(){
     sessionStorage.setItem('ibrun-room',code);
     setNet('연결 준비 중…','');
-    peer=new Peer(PREFIX+code,{debug:1});
-    peer.on('open',()=>{idRetry=0;setNet('● 연결됨 · 입장을 기다리는 중','ok');showJoin()});
+    peer=new Peer(PREFIX+code,await peerOpts());
+    peer.on('open',()=>{idRetry=0;setNet('● 연결됨 · 입장을 기다리는 중'+(iceOn?' · 중계 준비됨':''),'ok');showJoin()});
     peer.on('connection',onConn);
     peer.on('disconnected',()=>{setNet('연결이 잠시 끊김 · 다시 연결 중…','bad');setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
     peer.on('error',e=>{
@@ -1275,11 +1286,12 @@ function playerMain(){
   // 연결 2단계: ① 중계 서버(PeerJS) 접속 → ② 진행 화면에 연결. 어느 단계에서 멈추는지 화면에 보여 줌
   let peerTry=0, peerTimer=0;
   function stage(m){if(!joined)$('#pErr').textContent=m}
-  function connect(){
+  async function connect(){
+    const opts=await peerOpts();
     if(!peer||peer.destroyed){
       peerTry++;
       stage(peerTry>1?`서버에 다시 연결하는 중… (${peerTry}번째)`:'① 서버에 연결하는 중…');
-      peer=new Peer({debug:1});
+      peer=new Peer(opts);
       const me=peer;
       clearTimeout(peerTimer);
       // 서버 접속이 12초 안에 안 되면 새로 시도 (예전에는 여기서 '연결 중…'으로 멈춰 있었음)

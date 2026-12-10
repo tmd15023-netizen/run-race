@@ -1,0 +1,32 @@
+// 중계(TURN) 서버 접속 정보 발급 (Cloudflare Realtime TURN)
+// - 학교 와이파이처럼 기기끼리 바로 연결이 막힌 곳에서도 연결되게 함
+// - Vercel 환경 변수 TURN_KEY_ID, TURN_KEY_API_TOKEN 이 있어야 동작. 없으면 {iceServers: []} (기존 방식대로 직접 연결만)
+// - 발급되는 접속 정보는 12시간 뒤 만료됨. 열쇠(TURN_KEY_API_TOKEN)는 서버에만 있고 브라우저로 보내지 않음
+
+const TTL = 12 * 60 * 60;
+const ALLOW = /(^|\.)vercel\.app$|^localhost$|^127\.0\.0\.1$/;
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const id = process.env.TURN_KEY_ID, token = process.env.TURN_KEY_API_TOKEN;
+  if (!id || !token) return res.status(200).json({ iceServers: [], configured: false });
+
+  // 이 게임 주소에서 온 요청만 (다른 사이트가 중계 사용량을 빼 쓰지 못하게)
+  let host = '';
+  try { host = new URL(req.headers.origin || req.headers.referer || '').hostname; } catch (e) {}
+  if (!ALLOW.test(host)) return res.status(403).json({ iceServers: [], err: 'origin' });
+
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(id)}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: TTL })
+    });
+    if (!r.ok) return res.status(502).json({ iceServers: [], err: 'cf' + r.status });
+    const j = await r.json();
+    const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
+    return res.status(200).json({ iceServers: list, configured: true });
+  } catch (e) {
+    return res.status(502).json({ iceServers: [], err: 'fetch' });
+  }
+};
