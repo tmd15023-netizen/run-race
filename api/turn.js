@@ -8,7 +8,9 @@ const ALLOW = /(^|\.)vercel\.app$|^localhost$|^127\.0\.0\.1$/;
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const id = process.env.TURN_KEY_ID, token = process.env.TURN_KEY_API_TOKEN;
+  const id = (process.env.TURN_KEY_ID || '').trim(), token = (process.env.TURN_KEY_API_TOKEN || '').trim();
+  // 설정 점검용 힌트(값 자체는 내보내지 않음: 길이와 형식만)
+  const hint = { idLen: id.length, idHex: /^[0-9a-f]+$/i.test(id), tokLen: token.length, tokHex: /^[0-9a-f]+$/i.test(token) };
   if (!id || !token) return res.status(200).json({ iceServers: [], configured: false });
 
   // 이 게임 주소에서 온 요청만 (다른 사이트가 중계 사용량을 빼 쓰지 못하게)
@@ -22,7 +24,7 @@ module.exports = async (req, res) => {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ttl: TTL })
     });
-    if (!r.ok) return res.status(502).json({ iceServers: [], err: 'cf' + r.status });
+    if (!r.ok) return res.status(502).json({ iceServers: [], err: 'cf' + r.status, hint });
     const j = await r.json();
     const list = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
     return res.status(200).json({ iceServers: list, configured: true });
