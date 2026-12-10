@@ -450,7 +450,7 @@ img,svg,canvas{-webkit-user-drag:none;user-drag:none}
 'use strict';
 const $ = s => document.querySelector(s);
 const PREFIX = 'ibrun26-';
-const APP_VER = '1210-5';
+const APP_VER = '1210-6';
 // 우클릭·복사·끌어가기·소스 보기 단축키 막기 (입력 칸 안의 복사·붙여넣기는 허용)
 (function(){
   const inField=e=>{const t=e.target;return t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)};
@@ -657,14 +657,27 @@ const PW_API=(location.protocol==='https:'&&!/github\.io$/.test(location.hostnam
 // 중계(TURN) 접속 정보: Vercel 서버(api/turn)에서 받아 옴. 학교 와이파이처럼 기기끼리 바로 연결이 막힌 곳에서 필요
 // 못 받으면(서버 설정 전·GitHub Pages) 예전처럼 직접 연결만 시도
 let iceOn=false;
-const iceReady=(async()=>{ if(!PW_API)return null;
-  try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),4000);
-    const r=await fetch('api/turn',{cache:'no-store',signal:ac.signal}); clearTimeout(t);
-    const j=await r.json();
-    if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceOn=true;return j.iceServers.concat([{urls:'stun:stun.l.google.com:19302'}])}
-  }catch(e){}
-  return null })();
-async function peerOpts(){const ice=await iceReady;return ice?{debug:1,config:{iceServers:ice}}:{debug:1}}
+// 중계 주소 줄이기(1210-6): Cloudflare 가 주는 주소 8개를 다 쓰면 학생이 몰려 들어올 때 연결 신호가 공용 서버로 한꺼번에 몰려
+// 진행 화면 연결이 끊겼음(가상 학생 40명 시험에서 26명쯤). UDP 3478 + TLS 443 만 남기면 60명도 끊김 없이 들어옴
+function slimIce(list){
+  const keep=/^stun:[^?]*:3478$|^turn:[^?]*:3478\?transport=udp$|^turns:[^?]*:443\?transport=tcp$/;
+  const out=list.map(s=>{const urls=(Array.isArray(s.urls)?s.urls:[s.urls]).filter(u=>keep.test(u));return urls.length?{...s,urls}:null}).filter(Boolean);
+  return out.some(s=>s.urls.some(u=>u.startsWith('turn')))?out:list;
+}
+// 서버가 처음 깨어날 때 느릴 수 있어 8초씩 두 번까지 기다림(예전 4초 한 번 → 중계 없이 시작되는 일이 있었음)
+async function fetchIce(){ if(!PW_API)return null;
+  for(let k=0;k<2;k++){
+    try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),8000);
+      const r=await fetch('api/turn',{cache:'no-store',signal:ac.signal}); clearTimeout(t);
+      const j=await r.json();
+      if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceOn=true;return slimIce(j.iceServers)}
+      if(j&&j.configured===false)return null;
+    }catch(e){}
+  }
+  return null;
+}
+let iceReady=fetchIce();
+async function peerOpts(){let ice=await iceReady;if(!ice&&PW_API){iceReady=fetchIce();ice=await iceReady}return ice?{debug:1,config:{iceServers:ice}}:{debug:1}}
 async function pwHash(s){
   const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('ibrun26:'+s));
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -780,7 +793,7 @@ function hostMain(){
     sessionStorage.setItem('ibrun-room',code);
     setNet('연결 준비 중…','');
     peer=new Peer(PREFIX+code,await peerOpts());
-    peer.on('open',()=>{idRetry=0;setNet('● 연결됨 · 입장을 기다리는 중'+(iceOn?' · 중계 준비됨':''),'ok');showJoin()});
+    peer.on('open',()=>{idRetry=0;setNet('● 연결됨 · 입장을 기다리는 중'+(iceOn?' · 중계 준비됨':PW_API?' · 중계 준비 안 됨(학교 와이파이에서 입장이 안 되면 새로고침)':''),iceOn||!PW_API?'ok':'bad');showJoin()});
     peer.on('connection',onConn);
     peer.on('disconnected',()=>{setNet('연결이 잠시 끊김 · 다시 연결 중…','bad');setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
     peer.on('error',e=>{
@@ -790,9 +803,12 @@ function hostMain(){
         setTimeout(startPeer,1500);return;
       }
       if(e.type==='peer-unavailable')return;
+      if(/^(network|server-error|socket-error|socket-closed)$/.test(e.type)){setNet('연결이 잠시 끊김 · 다시 연결 중…','bad');return}
       setNet('연결 오류('+e.type+') · 인터넷 확인 후 새로고침','bad');
     });
   }
+  // 서버 연결이 끊긴 채 남아 있으면 5초마다 다시 붙임(한 번 다시 붙기에 실패해도 계속 시도)
+  setInterval(()=>{if(peer&&!peer.destroyed&&peer.disconnected){try{peer.reconnect()}catch(e){}}},5000);
   function setNet(txt,cls){const n=$('#netState');n.textContent=txt;n.className='netstate '+cls}
   function showJoin(){
     const url=joinUrl();
@@ -1298,7 +1314,7 @@ function playerMain(){
   $('#motionBtn').onclick=askMotion;
 
   // 연결 2단계: ① 중계 서버(PeerJS) 접속 → ② 진행 화면에 연결. 어느 단계에서 멈추는지 화면에 보여 줌
-  let peerTry=0, peerTimer=0;
+  let peerTry=0, peerTimer=0, missTry=0;
   function stage(m){if(!joined)$('#pErr').textContent=m}
   async function connect(){
     const opts=await peerOpts();
@@ -1313,7 +1329,10 @@ function playerMain(){
         fail(peerTry>=2?'서버 연결이 안 돼요. 와이파이를 끄고 데이터로(또는 반대로) 바꿔 보세요. 다시 시도합니다…':'서버 연결이 늦어요. 다시 시도합니다…');scheduleRetry()}},12000);
       peer.on('open',()=>{clearTimeout(peerTimer);peerTry=0;openConn()});
       peer.on('error',e=>{
-        if(e.type==='peer-unavailable'){fail('방을 찾을 수 없어요. 진행 화면이 켜져 있는지, 방 코드가 맞는지 확인해 주세요.');return}
+        if(e.type==='peer-unavailable'){
+          // 진행 화면이 서버와 잠깐 끊겼다 다시 붙는 중일 수 있음 → 처음 몇 번은 조용히 다시 시도
+          if(joined||++missTry<=2){stage('진행 화면을 찾는 중…');scheduleRetry();return}
+          missTry=0;fail('방을 찾을 수 없어요. 진행 화면이 켜져 있는지, 방 코드가 맞는지 확인해 주세요.');return}
         fail('연결 오류('+e.type+') · 잠시 후 다시 시도합니다');scheduleRetry();
       });
       peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
@@ -1326,9 +1345,10 @@ function playerMain(){
     conn=peer.connect(PREFIX+ROOM,{reliable:true});
     const cc=conn;
     // 학교 와이파이·휴대폰 데이터는 중계(TURN)를 거쳐 연결이 10초 넘게 걸리기도 함 → 진행 중인 연결을 끊지 말고 기다림
-    const slow=setTimeout(()=>{if(!cc.open&&!joined)$('#pErr').textContent='연결이 오래 걸리고 있어요… 조금만 더 기다려 주세요';},10000);
-    const to=setTimeout(()=>{if(!cc.open){try{cc.close()}catch(e){}fail('진행 화면에 연결하지 못했어요. 와이파이를 끄고 데이터로(또는 반대로) 바꿔 보세요. 다시 시도합니다…');scheduleRetry()}},30000);
-    cc.on('open',()=>{clearTimeout(to);clearTimeout(slow);retry=0;cc.send({t:'join',pid,name:myName,dev})});
+    const slow=setTimeout(()=>{if(!cc.open&&!joined&&cc===conn)$('#pErr').textContent='연결이 오래 걸리고 있어요… 조금만 더 기다려 주세요';},10000);
+    // 중계로 연결해도 보통 3~8초(가상 학생 60명 시험에서 가장 늦은 기기 13초) → 20초 넘게 안 열리면 새로 시도
+    const to=setTimeout(()=>{if(!cc.open&&cc!==conn){try{cc.close()}catch(e){}return}if(!cc.open){try{cc.close()}catch(e){}fail('진행 화면에 연결하지 못했어요. 와이파이를 끄고 데이터로(또는 반대로) 바꿔 보세요. 다시 시도합니다…');scheduleRetry()}},20000);
+    cc.on('open',()=>{clearTimeout(to);clearTimeout(slow);retry=0;missTry=0;cc.send({t:'join',pid,name:myName,dev})});
     cc.on('error',()=>{clearTimeout(to);clearTimeout(slow);if(cc!==conn||kicked)return;try{cc.close()}catch(e){}fail('연결이 실패했어요. 와이파이를 끄고 데이터로(또는 반대로) 바꿔 보세요. 다시 시도합니다…');scheduleRetry()});
     cc.on('data',onMsg);
     cc.on('close',()=>{if(cc!==conn||kicked)return;if(joined)setMsg('연결이 끊겼어요. 다시 연결 중…');scheduleRetry()});
